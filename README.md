@@ -1,0 +1,101 @@
+# Moodwheel
+
+Places songs on [Russell's circle of emotion](https://en.wikipedia.org/wiki/Emotion_classification#Circumplex_model) from their sound, and lets you explore them in a local music player.
+
+![The app: a colour wheel of songs beside a playlist](docs/screenshot.png)
+
+*Shown with the DEAM and PMEmo songs loaded. They aren't included, so your wheel starts empty.*
+
+Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal** (quiet to energetic). Direction from the centre gives the mood, distance gives its strength.
+
+- **Click the wheel** to play the 40 songs closest to that feeling.
+- **Drift** between two moods with a playlist that moves gradually from one to the other.
+- **Add your own songs.** They are scored across their whole length and stay on your computer.
+
+## Setup
+
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/). An Apple Silicon Mac is what this was built on; on other computers the app runs the model on the CPU, which is slower.
+
+```bash
+git clone https://github.com/samD54321/moodwheel && cd moodwheel
+uv sync
+uv run python app/server.py        # then open http://localhost:8765
+```
+
+The player starts empty: drop in some songs. The first one downloads MERT-v2 (about 2.5 GB), which includes its own model code, pinned here to a fixed revision.
+
+To score files without the app:
+
+```bash
+uv run python app/predict.py song.mp3
+```
+
+## How it works
+
+Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) (632M parameters) → average over time of one layer per score → ridge regression. Only the last step is trained here. The model hears up to 6 minutes at once. Because the last step is linear, the same score splits into one value per second, which draws the energy graph under the player.
+
+## Results
+
+R², on songs the model was not trained on. 1.0 is perfect; 0 is no better than always guessing the average.
+
+| Test | Songs | Valence | Arousal |
+|---|---|---|---|
+| DEAM, 5-fold | 1,802 | 0.68 | 0.80 |
+| PMEmo, never trained on | 767 | 0.45 | 0.61 |
+| DEAM's full-length songs only | 58 | 0.46 | 0.58 |
+
+These are for the published model, trained on DEAM only. Adding PMEmo to the training raises PMEmo to 0.65 / 0.75 and leaves DEAM at 0.67 / 0.80. That version isn't included because PMEmo's data licence is unclear, but you can train it (below).
+
+On [Music2Emo](https://github.com/AMAAI-Lab/Music2Emotion)'s own DEAM split, with the original labels, this method scores 0.60 / 0.64 against their published 0.52 / 0.62. DEAM has no agreed test split, so this is not a general state-of-the-art claim, and the credit belongs mostly to MERT-v2.
+
+### Where it goes wrong
+
+- **Angry songs sound too happy to it.** Of 57 energetic songs that listeners rated negative, it puts 26% on the happy side, and rates them 0.9 points too happy on average. The data has few such songs.
+- **Full songs are harder than clips**, as the table shows.
+- **"Unclear" means the model can't tell**, not that the song is neutral. Only 20% of the songs it calls unclear were rated neutral by listeners. Opeth's "Windowpane" is one: its quiet parts lean melancholy and its loud parts tense, and they cancel out.
+- **Inside a song, only energy is shown.** Changes in valence did not match listeners' second-by-second ratings, so the app keeps valence fixed at the song's average.
+- **It hears sound, not meaning.** "American Idiot" comes out as very excited.
+- Ratings are averages from particular groups of listeners. Your own reaction may differ.
+
+### What didn't help
+
+Weighting rare moods more, stretching predictions away from the middle, adding lyrics (+0.004 valence, within noise), fine-tuning MERT-v1-330M's top layers, and LoRA on MERT-v2 (one setting tried), averaging in other music models, hand-made harmony and timbre features, a curved model instead of a straight-line one, and correcting for each listener's rating habits. Valence is at 0.68 where disagreement between listeners caps any model near 0.80.
+
+## Check your copy of DEAM
+
+In the copy of DEAM used here, song-level valence and arousal are **swapped for the 744 songs with ids up to 1000**. For those songs, static "valence" correlates 0.96 with the per-second *arousal* ratings and only 0.58 with per-second valence; the other songs behave normally.
+
+We could not check the original download, so this may affect only some copies. `src/make_labels.py` tests each block of songs and fixes it if needed. The problem was noticed earlier by [EmirC356/CS415-Project](https://github.com/EmirC356/CS415-Project). Scores on corrected labels can't be compared with papers that used the swapped ones.
+
+## Train it yourself
+
+The datasets are not included. Get [DEAM](https://cvml.unige.ch/databases/DEAM/) (the official site was offline in December 2026; copies exist elsewhere) and unpack it so that `data/raw/deam/DEAM_audio/MEMD_audio/` and `data/raw/deam/DEAM_Annotations/` exist.
+
+```bash
+uv run python src/make_labels.py                  # ratings, with the swap corrected
+uv run python src/mert2_features.py data/raw/deam/DEAM_audio/MEMD_audio data/features/mert2fs.npz
+uv run python src/train_final.py                  # the published model
+uv run python src/song_tags.py && uv run python app/build_library.py   # DEAM songs in the app
+```
+
+Optional, with [PMEmo](https://github.com/HuiZhangDB/PMEmo) unpacked to `data/raw/pmemo/PMEmo2019/`:
+
+```bash
+uv run python src/mert2_features.py data/raw/pmemo/PMEmo2019/chorus data/features/pmemo_mert2fs.npz
+uv run python src/train_combined.py               # the app uses this model if it exists
+```
+
+The other files in `src/` are the experiments behind the numbers above; each says what it does in its first line. Some need extra inputs. `notebooks/` has the Colab fine-tuning runs.
+
+## Showing it to someone
+
+`uv run python app/server.py --remote` also serves a play-only version on port 8766, for a tunnel such as `cloudflared tunnel --url http://127.0.0.1:8766`. Anyone with the link can stream every song in your library, so mind the copyright.
+
+## Licence and credits
+
+Code: MIT. Trained weights in `models/`: CC BY-NC 4.0, **non-commercial only**, as are MERT-v2's weights. No audio or ratings are included.
+
+- MERT-v2 by m-a-p
+- DEAM: Aljanaki, Yang and Soleymani, *Developing a benchmark for emotional analysis of music*, PLOS ONE, 2017
+- PMEmo: Zhang et al., *The PMEmo Dataset for Music Emotion Recognition*, ICMR 2018
+- Russell, *A circumplex model of affect*, 1980

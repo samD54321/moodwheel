@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.DS_Store
+# datasets, features, your own songs, and anything holding other people's ratings
+data/
+runs/
+private/
+app/library.json
+# only the DEAM-only model is public: PMEmo's data licence is unclear
+models/*
+!models/mert2fs_ridge.npz
+!models/README.md
+# superseded (trained on swapped labels) or generated
+notebooks/finetune_mert.ipynb
+notebooks/finetune_mert2.py
