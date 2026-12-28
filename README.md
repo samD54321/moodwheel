@@ -83,7 +83,7 @@ The gain on PMEmo is probably flattering, since those tests share its listeners 
 - **Angry songs sound too happy to it.** Of DEAM's 57 energetic songs that listeners rated negative, it puts 14% on the happy side (26% before MERGE), with an average error of 0.74 points (0.88 before). That gain may be slightly flattering, because the way MERGE is used was chosen on DEAM. On PMEmo's 13 such songs the error fell only from 1.15 to 1.07, and more of them crossed to the happy side.
 - **Full songs are harder than clips**, as the table shows.
 - **"Unclear" means the model can't tell**, not that the song is neutral. Only 20% of the songs it calls unclear were rated neutral by listeners. Opeth's "Windowpane" is one: its quiet parts lean melancholy and its loud parts tense, and they cancel out.
-- **Inside a song, only energy is shown.** Changes in valence did not match listeners' second-by-second ratings, so the app keeps valence fixed at the song's average.
+- **Inside a song, only energy is shown.** Changes in valence did not match listeners' second-by-second ratings, so the app keeps valence fixed at the song's average. Energy follows listeners well across full songs (median correlation 0.75 on 58) but only loosely inside 45-second clips (0.30 on 150), where it moves more than their ratings do (`src/check_curve.py`).
 - **It hears sound, not meaning.** "American Idiot" comes out as very excited.
 - Ratings are averages from particular groups of listeners. Your own reaction may differ.
 
@@ -138,10 +138,11 @@ uv run python src/mert2_features.py data/raw/pmemo/PMEmo2019/chorus data/feature
 uv run python src/train_combined.py               # the app uses this model if it exists
 ```
 
-To include DEAM and PMEmo songs in "Find similar":
+To include DEAM and PMEmo songs in "Find similar", and make them move as they play:
 
 ```bash
 uv run python src/build_sound.py
+uv run python src/library_curves.py               # about an hour on a laptop; carries on where it stopped
 ```
 
 The other files in `src/` are the experiments behind the numbers above; each says what it does in its first line. Some need extra inputs. `notebooks/` has the Colab fine-tuning runs.
