@@ -3,6 +3,7 @@ import math, subprocess, sys, tempfile
 from pathlib import Path
 import server as S
 MOODS = "happy excited tense uneasy sad melancholy calm content".split()
+if sys.argv[1:]: print(S.which(), file=sys.stderr)
 for f in sys.argv[1:] or sys.exit(__doc__):
     with tempfile.TemporaryDirectory() as d:
         w = Path(d)/"a.wav"

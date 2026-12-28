@@ -17,6 +17,10 @@ def _curves(when): return json.loads((ROOT/"data/library_curves.json").read_text
 def curves(): f = ROOT/"data/library_curves.json"; return _curves(f.stat().st_mtime) if f.exists() else {}   # made by src/library_curves.py, read once
 MOVED = MINE/"moved.json"; moved = lambda: json.loads(MOVED.read_text()) if MOVED.exists() else {}   # songs you placed yourself: id -> [valence, arousal]
 mine = lambda: json.loads(INDEX.read_text()) if INDEX.exists() else []
+def save(path, data):   # write a copy, then swap it in, so a crash halfway leaves the old file whole
+    path = path.resolve(); t = path.with_name(path.name+".tmp")
+    with open(t, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False); f.flush(); os.fsync(f.fileno())
+    os.replace(t, path)
 SOUND = MINE/"sound"; SCALE = ROOT/"models/sound_scale.npz"; EARS = (5, 8, 20)   # MERT-v2 layers that place an artist's songs closest together (src/check_similar.py)
 
 def similar(sid, n=40):
@@ -38,7 +42,7 @@ def predict(path):
     global model
     sys.path.insert(0, str(ROOT/"src"))
     import torch, mert2_features as M, mood_curve as C
-    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    dev = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     if model is None:
         m, info = M.AutoModel.from_pretrained(M.REPO, revision=M.REV, trust_remote_code=True, output_loading_info=True)
         assert not info["missing_keys"] and not info["mismatched_keys"], info
@@ -68,7 +72,7 @@ def add(data, filename):
             with lock: v, a, c, u = predict(w)
         s = dict(id=sid, title=tags.get("title") or Path(filename).stem, artist=tags.get("artist",""), genre=tags.get("genre",""), sec=round(sec), v=round(v,2), a=round(a,2), mine=True, file=f.name, hash=h, curve=c.T.tolist())
         SOUND.mkdir(exist_ok=True); np.save(SOUND/f"{sid}.npy", u)
-        with lock: L = mine(); L.append(s); INDEX.write_text(json.dumps(L, ensure_ascii=False))
+        with lock: L = mine(); L.append(s); save(INDEX, L)
         return s
     except Exception: f.unlink(missing_ok=True); raise
 
@@ -116,7 +120,7 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get("X-Song") is None: self.close_connection = True; return self.out(400, {"error":"No song given."})
             with lock:
                 L = mine(); s = next((s for s in L if s["id"] == self.headers["X-Song"]), None)
-                if s: INDEX.write_text(json.dumps([x for x in L if x is not s], ensure_ascii=False)); (MINE/Path(s["file"]).name).unlink(missing_ok=True); (SOUND/f"{s['id']}.npy").unlink(missing_ok=True); q = moved(); q.pop(s["id"], None) and MOVED.write_text(json.dumps(q))
+                if s: save(INDEX, [x for x in L if x is not s]); (MINE/Path(s["file"]).name).unlink(missing_ok=True); (SOUND/f"{s['id']}.npy").unlink(missing_ok=True); q = moved(); q.pop(s["id"], None) and save(MOVED, q)
             return self.out(200 if s else 404, {"removed": bool(s)})
         if self.path == "/api/move":   # X-Place "valence,arousal" puts a song there; empty takes it back
             sid, at = self.headers.get("X-Song",""), self.headers.get("X-Place",""); self.close_connection = True
@@ -125,7 +129,7 @@ class H(BaseHTTPRequestHandler):
             with lock:
                 q = moved(); q.pop(sid, None)
                 if at: q[sid] = at
-                MINE.mkdir(parents=True, exist_ok=True); MOVED.write_text(json.dumps(q))
+                MINE.mkdir(parents=True, exist_ok=True); save(MOVED, q)
             return self.out(200, q)
         if self.path != "/api/add" or not name or not 0 < n <= MAX:
             self.close_connection = True; return self.out(400, {"error":"Send one audio file under 200 MB."})
@@ -140,7 +144,10 @@ class Remote(H):
         if self.path.split("?")[0] == "/": return self.out(200, (APP/"index.html").read_bytes().replace(b"</head>", b"<meta name=robots content=noindex><style>#add,#folder,.rm,#move{display:none!important}</style></head>"), "text/html; charset=utf-8", Cache_Control="no-store")
         super().do_GET()
     def do_POST(self): self.close_connection = True; self.out(403, {"error":"Adding and removing songs only works on the computer running the app."})
+TRAINED = {"_all":"DEAM, PMEmo and MERGE", "_both":"DEAM and PMEmo", "_merge":"DEAM and MERGE, the published model", "":"DEAM only"}
+def which(): return f"Model: {MODEL.name} (trained on {TRAINED[MODEL.stem.removeprefix('mert2fs').removesuffix('_ridge')]})" if MODEL else "No model found in models/, so songs can't be added."
 if __name__ == "__main__":
+    print(which(), flush=True)
     if "--remote" in sys.argv:   # then: cloudflared tunnel --url http://127.0.0.1:8766
         threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT+1), Remote).serve_forever, daemon=True).start(); print(f"Play-only version for a tunnel on port {PORT+1}", flush=True)
     print(f"Open http://localhost:{PORT}", flush=True); ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
