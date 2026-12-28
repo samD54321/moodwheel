@@ -6,7 +6,7 @@ data/
 runs/
 private/
 app/library.json
-# models trained on PMEmo stay private: its data licence is unclear
+# only the published models; the PMEmo versions didn't clearly help
 models/*
 !models/mert2fs_ridge.npz
 !models/mert2fs_merge_ridge.npz

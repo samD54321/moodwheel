@@ -37,6 +37,12 @@ Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSon
 
 ### Training details
 
+| Dataset | What's in it | What it teaches | In the published model |
+|---|---|---|---|
+| DEAM | 1,802 songs, mostly by lesser-known artists | The basics | Yes |
+| MERGE | 3,554 30-second clips across all moods | What angry music sounds like | Yes, its 1,790 energetic clips |
+| PMEmo | 794 pop choruses, 767 of them rated | How pop music feels | No, [it didn't clearly help](#does-adding-pmemo-help) |
+
 - **Ratings:** DEAM's 1,802 songs, each rated from 1 to 9 for valence and arousal by about 10 people. The model learns the average.
 - **Input:** the middle 45 seconds of each song, mono, 24 kHz. Most DEAM songs are 45-second clips; 58 are full songs.
 - **Features:** the average over time of MERT-v2's hidden states, 1,024 numbers per layer. Valence reads layer 23 and arousal layer 6 (counting from 0, of 24), picked by 5-fold cross-validation.
@@ -54,9 +60,22 @@ R², on songs the model was not trained on. 1.0 is perfect; 0 is no better than 
 | PMEmo, never trained on | 767 | 0.56 | 0.61 |
 | DEAM's full-length songs only | 58 | 0.52 | 0.58 |
 
-These are for the published model, trained on DEAM plus MERGE's energetic songs. Trained on DEAM alone, valence is 0.68 on DEAM, 0.45 on PMEmo and 0.46 on full songs. Adding PMEmo to the training raises PMEmo to 0.65 / 0.75 and leaves DEAM at 0.67 / 0.80. That version isn't included because PMEmo's data licence is unclear, but you can train it (below).
+These are for the published model, trained on DEAM plus MERGE's energetic songs. Trained on DEAM alone, valence is 0.68 on DEAM, 0.45 on PMEmo and 0.46 on full songs.
 
 On [Music2Emo](https://github.com/AMAAI-Lab/Music2Emotion)'s own DEAM split, with the original labels, this method scores 0.60 / 0.64 against their published 0.52 / 0.62. DEAM has no agreed test split, so this is not a general state-of-the-art claim, and the credit belongs mostly to MERT-v2.
+
+### Does adding PMEmo help?
+
+Mostly on PMEmo's own kind of songs, so the published model leaves it out. You can still train that version (below).
+
+| Test | Published | With PMEmo |
+|---|---|---|
+| PMEmo, held out, valence / arousal R² | 0.56 / 0.61 | **0.65 / 0.75** |
+| DEAM, valence / arousal R² | 0.68 / 0.80 | 0.67 / 0.80 |
+| DEAM's full-length songs, valence / arousal R² | 0.52 / 0.58 | 0.52 / 0.58 |
+| DEAM's 57 angry songs placed on the happy side | **14%** | 19% |
+
+The gain on PMEmo is probably flattering, since those tests share its listeners and its kind of clips. On 3,373 MERGE clips, with MERGE left out of training for both, PMEmo moves the correlation for valence from 0.526 to 0.538 and leaves arousal at 0.64 (`src/check_pmemo_helps.py`). The angry-song difference is only about 3 songs.
 
 ### Where it goes wrong
 
