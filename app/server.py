@@ -1,5 +1,5 @@
 """Local music-by-emotion app, only reachable from this computer.  uv run python app/server.py  ->  http://localhost:8765"""
-import json, os, re, subprocess, sys, tempfile, threading, uuid
+import hashlib, json, os, re, subprocess, sys, tempfile, threading, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -34,6 +34,8 @@ def predict(path):
 def add(data, filename):
     ext = Path(filename).suffix.lower()
     if ext not in TYPES: raise ValueError("Use an mp3, m4a, wav, flac or ogg file.")
+    h = hashlib.sha256(data).hexdigest(); old = next((s for s in mine() if s.get("hash") == h), None)
+    if old: return dict(old, again=True)
     MINE.mkdir(parents=True, exist_ok=True); sid = "my-"+uuid.uuid4().hex[:10]; f = MINE/(sid+ext); f.write_bytes(data)
     try:
         q = subprocess.run(["ffprobe","-v","error","-show_entries","format=duration:format_tags","-of","json",str(f)], capture_output=True, text=True)
@@ -43,7 +45,7 @@ def add(data, filename):
             w = Path(d)/"a.wav"
             if subprocess.run(["ffmpeg","-v","error","-i",str(f),"-vn",str(w)], capture_output=True).returncode: raise ValueError("Couldn't read the audio in that file.")
             with lock: v, a, c = predict(w)
-        s = dict(id=sid, title=tags.get("title") or Path(filename).stem, artist=tags.get("artist",""), genre=tags.get("genre",""), sec=round(sec), v=round(v,2), a=round(a,2), mine=True, file=f.name, curve=c.T.tolist())
+        s = dict(id=sid, title=tags.get("title") or Path(filename).stem, artist=tags.get("artist",""), genre=tags.get("genre",""), sec=round(sec), v=round(v,2), a=round(a,2), mine=True, file=f.name, hash=h, curve=c.T.tolist())
         with lock: L = mine(); L.append(s); INDEX.write_text(json.dumps(L, ensure_ascii=False))
         return s
     except Exception: f.unlink(missing_ok=True); raise
@@ -104,14 +106,14 @@ class H(BaseHTTPRequestHandler):
         if self.path != "/api/add" or not name or not 0 < n <= MAX:
             self.close_connection = True; return self.out(400, {"error":"Send one audio file under 200 MB."})
         data = self.rfile.read(n)
-        try: self.out(200, add(data, name))
+        try: self.out(200, {k: v for k, v in add(data, name).items() if k not in ("curve","path")})
         except ValueError as e: self.out(400, {"error": str(e)})
         except Exception as e: print("add failed:", repr(e), flush=True); self.out(500, {"error":"The model couldn't process that song. Details are in the terminal."})
 class Remote(H):
     """For showing someone through a tunnel: they can browse and play, but not add or remove songs. Anyone with the link can open it."""
     def local(self): return True
     def do_GET(self):
-        if self.path.split("?")[0] == "/": return self.out(200, (APP/"index.html").read_bytes().replace(b"</head>", b"<meta name=robots content=noindex><style>#add,.rm,#move{display:none!important}</style></head>"), "text/html; charset=utf-8", Cache_Control="no-store")
+        if self.path.split("?")[0] == "/": return self.out(200, (APP/"index.html").read_bytes().replace(b"</head>", b"<meta name=robots content=noindex><style>#add,#folder,.rm,#move{display:none!important}</style></head>"), "text/html; charset=utf-8", Cache_Control="no-store")
         super().do_GET()
     def do_POST(self): self.close_connection = True; self.out(403, {"error":"Adding and removing songs only works on the computer running the app."})
 if __name__ == "__main__":
