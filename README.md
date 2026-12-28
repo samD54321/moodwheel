@@ -33,7 +33,7 @@ uv run python app/predict.py song.mp3
 
 ## How it works
 
-Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) (632M parameters) → average over time of one layer per score → ridge regression. Only the last step is trained here. The model hears up to 6 minutes at once. Because the last step is linear, the same score splits into one value per second, which draws the energy graph under the player.
+Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) (632M parameters) → average over time of one layer per score → ridge regression. Only the last step is trained here. Energetic songs also get a second valence score, trained on DEAM plus MERGE's energetic clips, which is blended in the more energetic the song sounds. The model hears up to 6 minutes at once. Because the last step is linear, the same score splits into one value per second, which draws the energy graph under the player.
 
 ### Training details
 
