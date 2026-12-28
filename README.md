@@ -11,7 +11,7 @@ Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal*
 - **Click the wheel** to play the 40 songs closest to that feeling.
 - **Drift** between two moods with a playlist that moves gradually from one to the other.
 - **Move a song that feels wrong.** Drag its dot, or press "Feels wrong? Move it". It stays where you put it, and the other songs shift a little towards your taste with each one you move.
-- **Add your own songs.** They are scored across their whole length and stay on your computer.
+- **Add your own songs, or a whole folder.** They are scored across their whole length and stay on your computer.
 
 ## Setup
 
@@ -41,6 +41,7 @@ Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSon
 - **Input:** the middle 45 seconds of each song, mono, 24 kHz. Most DEAM songs are 45-second clips; 58 are full songs.
 - **Features:** the average over time of MERT-v2's hidden states, 1,024 numbers per layer. Valence reads layer 23 and arousal layer 6 (counting from 0, of 24), picked by 5-fold cross-validation.
 - **Trained part:** each number is standardised, then ridge regression, with its strength also picked by cross-validation. That is about 1,000 weights per score, and it trains in seconds on a laptop.
+- **Angry songs:** DEAM has only 57 energetic songs that people rated negative. A second valence score also trains on the 1,790 energetic songs in MERGE, at 0.3 of the weight each, and is faded in as a song's predicted arousal goes from 4.5 to 6. MERGE's scores come from mood tags, not from listeners rating each clip, so it is only used for training. Its quiet songs, and its arousal scores, made results worse and are left out.
 - **Testing:** 5 folds, so every score below is for songs the model did not train on. Choosing the layer inside each fold as well gives 0.68 / 0.80, the numbers in the table.
 
 ## Results
@@ -50,16 +51,16 @@ R², on songs the model was not trained on. 1.0 is perfect; 0 is no better than 
 | Test | Songs | Valence | Arousal |
 |---|---|---|---|
 | DEAM, 5-fold | 1,802 | 0.68 | 0.80 |
-| PMEmo, never trained on | 767 | 0.45 | 0.61 |
-| DEAM's full-length songs only | 58 | 0.46 | 0.58 |
+| PMEmo, never trained on | 767 | 0.56 | 0.61 |
+| DEAM's full-length songs only | 58 | 0.52 | 0.58 |
 
-These are for the published model, trained on DEAM only. Adding PMEmo to the training raises PMEmo to 0.65 / 0.75 and leaves DEAM at 0.67 / 0.80. That version isn't included because PMEmo's data licence is unclear, but you can train it (below).
+These are for the published model, trained on DEAM plus MERGE's energetic songs. Trained on DEAM alone, valence is 0.68 on DEAM, 0.45 on PMEmo and 0.46 on full songs. Adding PMEmo to the training raises PMEmo to 0.65 / 0.75 and leaves DEAM at 0.67 / 0.80. That version isn't included because PMEmo's data licence is unclear, but you can train it (below).
 
 On [Music2Emo](https://github.com/AMAAI-Lab/Music2Emotion)'s own DEAM split, with the original labels, this method scores 0.60 / 0.64 against their published 0.52 / 0.62. DEAM has no agreed test split, so this is not a general state-of-the-art claim, and the credit belongs mostly to MERT-v2.
 
 ### Where it goes wrong
 
-- **Angry songs sound too happy to it.** Of 57 energetic songs that listeners rated negative, it puts 26% on the happy side, and rates them 0.9 points too happy on average. The data has few such songs.
+- **Angry songs sound too happy to it.** Of DEAM's 57 energetic songs that listeners rated negative, it puts 14% on the happy side (26% before MERGE), with an average error of 0.74 points (0.88 before). That gain may be slightly flattering, because the way MERGE is used was chosen on DEAM. On PMEmo's 13 such songs the error fell only from 1.15 to 1.07, and more of them crossed to the happy side.
 - **Full songs are harder than clips**, as the table shows.
 - **"Unclear" means the model can't tell**, not that the song is neutral. Only 20% of the songs it calls unclear were rated neutral by listeners. Opeth's "Windowpane" is one: its quiet parts lean melancholy and its loud parts tense, and they cancel out.
 - **Inside a song, only energy is shown.** Changes in valence did not match listeners' second-by-second ratings, so the app keeps valence fixed at the song's average.
@@ -87,8 +88,15 @@ The datasets are not included. Get [DEAM](https://cvml.unige.ch/databases/DEAM/)
 ```bash
 uv run python src/make_labels.py                  # ratings, with the swap corrected
 uv run python src/mert2_features.py data/raw/deam/DEAM_audio/MEMD_audio data/features/mert2fs.npz
-uv run python src/train_final.py                  # the published model
+uv run python src/train_final.py                  # DEAM only
 uv run python src/song_tags.py && uv run python app/build_library.py   # DEAM songs in the app
+```
+
+To add the angry songs, unpack [MERGE](https://zenodo.org/records/13939205) (`MERGE_Audio_Complete.zip`, 1.2 GB) into `data/raw/merge/`:
+
+```bash
+uv run python src/merge_features.py
+uv run python src/train_merge.py                  # the published model
 ```
 
 Optional, with [PMEmo](https://github.com/HuiZhangDB/PMEmo) unpacked to `data/raw/pmemo/PMEmo2019/`:
@@ -111,4 +119,5 @@ Code: MIT. Trained weights in `models/`: CC BY-NC 4.0, **non-commercial only**, 
 - MERT-v2 by m-a-p
 - DEAM: Aljanaki, Yang and Soleymani, *Developing a benchmark for emotional analysis of music*, PLOS ONE, 2017
 - PMEmo: Zhang et al., *The PMEmo Dataset for Music Emotion Recognition*, ICMR 2018
+- MERGE: Louro et al., [*MERGE: A Bimodal Dataset for Static Music Emotion Recognition*](https://arxiv.org/abs/2407.06060), 2024, CC BY-NC 4.0
 - Russell, *A circumplex model of affect*, 1980
