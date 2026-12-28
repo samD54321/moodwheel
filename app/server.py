@@ -14,9 +14,24 @@ def library():   # only songs whose audio is on this computer; the app also work
     return [s for s in json.loads(f.read_text()) if s["id"] in have] if f.exists() else []
 MOVED = MINE/"moved.json"; moved = lambda: json.loads(MOVED.read_text()) if MOVED.exists() else {}   # songs you placed yourself: id -> [valence, arousal]
 mine = lambda: json.loads(INDEX.read_text()) if INDEX.exists() else []
+SOUND = MINE/"sound"; SCALE = ROOT/"models/sound_scale.npz"; EARS = (5, 8, 20)   # MERT-v2 layers that place an artist's songs closest together (src/check_similar.py)
+
+def similar(sid, n=40):
+    """Ids of the songs that sound most like this one, with a light pull towards the same mood. None if its sound was never saved."""
+    f = ROOT/"data/library_sound.npz"; L = library(); M = mine(); ids, V = [], []
+    if f.exists(): z = np.load(f); have = {s["id"] for s in L}; k = [i for i, x in enumerate(z["ids"]) if x in have]; ids += z["ids"][k].tolist(); V.append(z["sound"][k])
+    own = [s["id"] for s in M if (SOUND/f"{s['id']}.npy").exists()]
+    if own: ids += own; V.append(np.stack([np.load(SOUND/f"{i}.npy") for i in own]))
+    if sid not in ids: return None
+    V = np.concatenate(V).astype(np.float32); at = {s["id"]: (s["v"], s["a"]) for s in L+M} | {k: tuple(v) for k, v in moved().items()}; P = np.array([at[i] for i in ids]); q = ids.index(sid)
+    score = V@V[q] - .05*np.linalg.norm(P-P[q], axis=1); key = {x["id"]: (x["title"].lower(), x["artist"].lower()) if x["title"] else x["id"] for x in L+M}; seen, out = {key[sid]}, []
+    for i in np.argsort(-score):   # a library can hold the same song twice
+        if key[ids[i]] not in seen: seen.add(key[ids[i]]); out.append(ids[i])
+        if len(out) == n: break
+    return out
 
 def predict(path):
-    """(valence, arousal, curve). MERT-v2 hears up to 6 minutes at once. The ridge is linear, so scoring each second and averaging gives the song's score."""
+    """(valence, arousal, curve, sound). MERT-v2 hears up to 6 minutes at once. The ridge is linear, so scoring each second and averaging gives the song's score."""
     global model
     sys.path.insert(0, str(ROOT/"src"))
     import torch, mert2_features as M, mood_curve as C
@@ -26,12 +41,13 @@ def predict(path):
         assert not info["missing_keys"] and not info["mismatched_keys"], info
         model = m.eval().to(dev)
     r = np.load(MODEL); y, sr = M.sf.read(path, dtype="float32", always_2d=True); y = M.soxr.resample(y.mean(1), sr, M.SR).astype(np.float32)
-    e = np.concatenate([C.seconds(model, x, dev, r["layer"]) for x in np.array_split(y, -(-len(y)//(360*M.SR)))]).astype(np.float64)
+    e = np.concatenate([C.seconds(model, x, dev, (*r["layer"], *EARS)) for x in np.array_split(y, -(-len(y)//(360*M.SR)))]).astype(np.float64)
     if dev == "mps": torch.mps.empty_cache()
     c = np.stack([(e[:, t]-r[f"{k}_mean"])/r[f"{k}_scale"] @ r[f"{k}_coef"] + r[f"{k}_intercept"][0] for t, k in enumerate(("valence","arousal"))], 1)
     if "loud_coef" in r:   # energetic songs lean on a second valence score that has learnt from angry music
         lo, hi = r["loud_fade"]; g = np.clip((c[:, 1].mean()-lo)/(hi-lo), 0, 1); c[:, 0] += g*((e[:, 0]-r["loud_mean"])/r["loud_scale"] @ r["loud_coef"] + r["loud_intercept"][0] - c[:, 0])
-    assert np.isfinite(c).all(); return *c.mean(0).tolist(), c.round(2)
+    k = np.load(SCALE); u = (e[:, 2:].mean(0)-k["mean"])/k["scale"]; u /= np.linalg.norm(u, axis=1, keepdims=True); u = (u/3**.5).ravel().astype(np.float16)   # unit length, so a dot product is the average cosine
+    assert np.isfinite(c).all() and np.isfinite(u).all(); return *c.mean(0).tolist(), c.round(2), u
 
 def add(data, filename):
     ext = Path(filename).suffix.lower()
@@ -46,8 +62,9 @@ def add(data, filename):
         with tempfile.TemporaryDirectory() as d:
             w = Path(d)/"a.wav"
             if subprocess.run(["ffmpeg","-v","error","-i",str(f),"-vn",str(w)], capture_output=True).returncode: raise ValueError("Couldn't read the audio in that file.")
-            with lock: v, a, c = predict(w)
+            with lock: v, a, c, u = predict(w)
         s = dict(id=sid, title=tags.get("title") or Path(filename).stem, artist=tags.get("artist",""), genre=tags.get("genre",""), sec=round(sec), v=round(v,2), a=round(a,2), mine=True, file=f.name, hash=h, curve=c.T.tolist())
+        SOUND.mkdir(exist_ok=True); np.save(SOUND/f"{sid}.npy", u)
         with lock: L = mine(); L.append(s); INDEX.write_text(json.dumps(L, ensure_ascii=False))
         return s
     except Exception: f.unlink(missing_ok=True); raise
@@ -72,6 +89,8 @@ class H(BaseHTTPRequestHandler):
         if c := re.fullmatch(r"/api/curve/(p?\d+|my-[0-9a-f]{10})", p):   # energy and valence for each second of one song
             q = next((s.get("curve") for s in mine() if s["id"] == c[1]), None)
             return self.out(200, dict(v=q[0], a=q[1]), Cache_Control="no-store") if q else self.out(404, {"error":"No curve for this song."})
+        if c := re.fullmatch(r"/api/similar/(p?\d+|my-[0-9a-f]{10})", p):
+            q = similar(c[1]); return self.out(200, q, Cache_Control="no-store") if q is not None else self.out(404, {"error":"No sound saved for this song. Run app/rescore.py once."})
         m = re.fullmatch(r"/audio/(p?\d+|my-[0-9a-f]{10})", p)
         f = m and (AUDIO/f"{m[1]}.mp3" if m[1].isdigit() else POP/f"{m[1][1:]}.mp3" if m[1][0] == "p" else next(iter(MINE.glob(m[1]+".*")), None))
         if not f or not f.exists(): return self.out(404, {"error":"Not found."})
@@ -94,7 +113,7 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get("X-Song") is None: self.close_connection = True; return self.out(400, {"error":"No song given."})
             with lock:
                 L = mine(); s = next((s for s in L if s["id"] == self.headers["X-Song"]), None)
-                if s: INDEX.write_text(json.dumps([x for x in L if x is not s], ensure_ascii=False)); (MINE/Path(s["file"]).name).unlink(missing_ok=True); q = moved(); q.pop(s["id"], None) and MOVED.write_text(json.dumps(q))
+                if s: INDEX.write_text(json.dumps([x for x in L if x is not s], ensure_ascii=False)); (MINE/Path(s["file"]).name).unlink(missing_ok=True); (SOUND/f"{s['id']}.npy").unlink(missing_ok=True); q = moved(); q.pop(s["id"], None) and MOVED.write_text(json.dumps(q))
             return self.out(200 if s else 404, {"removed": bool(s)})
         if self.path == "/api/move":   # X-Place "valence,arousal" puts a song there; empty takes it back
             sid, at = self.headers.get("X-Song",""), self.headers.get("X-Place",""); self.close_connection = True
