@@ -12,6 +12,7 @@ MODEL = next((p for p in (ROOT/"models/mert2fs_both_ridge.npz", ROOT/"models/mer
 def library():   # only songs whose audio is on this computer; the app also works with none
     f = APP/"library.json"; have = {p.stem for p in AUDIO.glob("*.mp3")} | {"p"+p.stem for p in POP.glob("*.mp3")}
     return [s for s in json.loads(f.read_text()) if s["id"] in have] if f.exists() else []
+MOVED = MINE/"moved.json"; moved = lambda: json.loads(MOVED.read_text()) if MOVED.exists() else {}   # songs you placed yourself: id -> [valence, arousal]
 mine = lambda: json.loads(INDEX.read_text()) if INDEX.exists() else []
 
 def predict(path):
@@ -63,6 +64,7 @@ class H(BaseHTTPRequestHandler):
         p = unquote(self.path.split("?")[0])
         if p == "/": return self.out(200, (APP/"index.html").read_bytes(), "text/html; charset=utf-8", Cache_Control="no-store")
         if p == "/api/songs": return self.out(200, library()+[{k: v for k, v in s.items() if k not in ("curve","path")} for s in mine()], Cache_Control="no-store")
+        if p == "/api/moved": return self.out(200, moved(), Cache_Control="no-store")
         if c := re.fullmatch(r"/api/curve/(p?\d+|my-[0-9a-f]{10})", p):   # energy and valence for each second of one song
             q = next((s.get("curve") for s in mine() if s["id"] == c[1]), None)
             return self.out(200, dict(v=q[0], a=q[1]), Cache_Control="no-store") if q else self.out(404, {"error":"No curve for this song."})
@@ -88,8 +90,17 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get("X-Song") is None: self.close_connection = True; return self.out(400, {"error":"No song given."})
             with lock:
                 L = mine(); s = next((s for s in L if s["id"] == self.headers["X-Song"]), None)
-                if s: INDEX.write_text(json.dumps([x for x in L if x is not s], ensure_ascii=False)); (MINE/Path(s["file"]).name).unlink(missing_ok=True)
+                if s: INDEX.write_text(json.dumps([x for x in L if x is not s], ensure_ascii=False)); (MINE/Path(s["file"]).name).unlink(missing_ok=True); q = moved(); q.pop(s["id"], None) and MOVED.write_text(json.dumps(q))
             return self.out(200 if s else 404, {"removed": bool(s)})
+        if self.path == "/api/move":   # X-Place "valence,arousal" puts a song there; empty takes it back
+            sid, at = self.headers.get("X-Song",""), self.headers.get("X-Place",""); self.close_connection = True
+            m = re.fullmatch(r"(\d\.\d{1,2}),(\d\.\d{1,2})", at); at = m and [float(m[1]), float(m[2])]
+            if not re.fullmatch(r"p?\d{1,9}|my-[0-9a-f]{10}", sid) or (self.headers.get("X-Place") and not (at and all(1 <= x <= 9 for x in at))): return self.out(400, {"error":"That isn't a place on the wheel."})
+            with lock:
+                q = moved(); q.pop(sid, None)
+                if at: q[sid] = at
+                MINE.mkdir(parents=True, exist_ok=True); MOVED.write_text(json.dumps(q))
+            return self.out(200, q)
         if self.path != "/api/add" or not name or not 0 < n <= MAX:
             self.close_connection = True; return self.out(400, {"error":"Send one audio file under 200 MB."})
         data = self.rfile.read(n)
@@ -100,7 +111,7 @@ class Remote(H):
     """For showing someone through a tunnel: they can browse and play, but not add or remove songs. Anyone with the link can open it."""
     def local(self): return True
     def do_GET(self):
-        if self.path.split("?")[0] == "/": return self.out(200, (APP/"index.html").read_bytes().replace(b"</head>", b"<meta name=robots content=noindex><style>#add,.rm{display:none!important}</style></head>"), "text/html; charset=utf-8", Cache_Control="no-store")
+        if self.path.split("?")[0] == "/": return self.out(200, (APP/"index.html").read_bytes().replace(b"</head>", b"<meta name=robots content=noindex><style>#add,.rm,#move{display:none!important}</style></head>"), "text/html; charset=utf-8", Cache_Control="no-store")
         super().do_GET()
     def do_POST(self): self.close_connection = True; self.out(403, {"error":"Adding and removing songs only works on the computer running the app."})
 if __name__ == "__main__":
