@@ -35,6 +35,14 @@ uv run python app/predict.py song.mp3
 
 Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) (632M parameters) → average over time of one layer per score → ridge regression. Only the last step is trained here. The model hears up to 6 minutes at once. Because the last step is linear, the same score splits into one value per second, which draws the energy graph under the player.
 
+### Training details
+
+- **Ratings:** DEAM's 1,802 songs, each rated from 1 to 9 for valence and arousal by about 10 people. The model learns the average.
+- **Input:** the middle 45 seconds of each song, mono, 24 kHz. Most DEAM songs are 45-second clips; 58 are full songs.
+- **Features:** the average over time of MERT-v2's hidden states, 1,024 numbers per layer. Valence reads layer 23 and arousal layer 6 (counting from 0, of 24), picked by 5-fold cross-validation.
+- **Trained part:** each number is standardised, then ridge regression, with its strength also picked by cross-validation. That is about 1,000 weights per score, and it trains in seconds on a laptop.
+- **Testing:** 5 folds, so every score below is for songs the model did not train on. Choosing the layer inside each fold as well gives 0.68 / 0.80, the numbers in the table.
+
 ## Results
 
 R², on songs the model was not trained on. 1.0 is perfect; 0 is no better than always guessing the average.
