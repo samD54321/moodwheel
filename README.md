@@ -75,7 +75,7 @@ Mostly on PMEmo's own kind of songs, so the published model leaves it out. You c
 | DEAM's full-length songs, valence / arousal R² | 0.52 / 0.58 | 0.52 / 0.58 |
 | DEAM's 57 angry songs placed on the happy side | **14%** | 19% |
 
-The gain on PMEmo is probably flattering, since those tests share its listeners and its kind of clips. On 3,373 MERGE clips, with MERGE left out of training for both, PMEmo moves the correlation for valence from 0.526 to 0.538 and leaves arousal at 0.64 (`src/check_pmemo_helps.py`). The angry-song difference is only about 3 songs.
+The gain on PMEmo is probably flattering, since those tests share its listeners and its kind of clips. On 3,373 MERGE clips, with MERGE left out of training for both, PMEmo moves the correlation for valence from 0.526 to 0.538 and leaves arousal at 0.64 (`src/check_pmemo_helps.py`). The angry-song difference is only about 3 songs and could be chance.
 
 ### Where it goes wrong
 
