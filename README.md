@@ -16,7 +16,7 @@ Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal*
 
 ## Setup
 
-You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/). An Apple Silicon Mac is what this was built on; on other computers the app runs the model on the CPU, which is slower.
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/). An Apple Silicon Mac is what this was built on; an NVIDIA GPU is used if PyTorch can see one, though that is untested. Anything else runs on the CPU, which is slower.
 
 ```bash
 git clone https://github.com/samD54321/moodwheel && cd moodwheel
@@ -49,7 +49,7 @@ Audio → frozen [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSon
 - **Features:** the average over time of MERT-v2's hidden states, 1,024 numbers per layer. Valence reads layer 23 and arousal layer 6 (counting from 0, of 24), picked by 5-fold cross-validation.
 - **Trained part:** each number is standardised, then ridge regression, with its strength also picked by cross-validation. That is about 1,000 weights per score, and it trains in seconds on a laptop.
 - **Angry songs:** DEAM has only 57 energetic songs that people rated negative. A second valence score also trains on the 1,790 energetic songs in MERGE, at 0.3 of the weight each, and is faded in as a song's predicted arousal goes from 4.5 to 6. MERGE's scores come from mood tags, not from listeners rating each clip, so it is only used for training. Its quiet songs, and its arousal scores, made results worse and are left out.
-- **Testing:** 5 folds, so every score below is for songs the model did not train on. Choosing the layer inside each fold as well gives 0.68 / 0.80, the numbers in the table.
+- **Testing:** 5 folds, so every score below is for songs the model did not train on. Choosing the layer inside each fold as well gives 0.68 / 0.80, the numbers in the table. Songs by one artist can land in both training and test, but that barely matters: on the 793 songs whose artist is known, keeping each artist on one side leaves valence at 0.675 and moves arousal from 0.772 to 0.765 (`src/check_artists.py`).
 
 ## Results
 
@@ -144,6 +144,8 @@ To include DEAM and PMEmo songs in "Find similar", and make them move as they pl
 uv run python src/build_sound.py
 uv run python src/library_curves.py               # about an hour on a laptop; carries on where it stopped
 ```
+
+To test the server's saving, moving and access rules, without the model or your own songs: `uv run python tests/test_server.py`.
 
 The other files in `src/` are the experiments behind the numbers above; each says what it does in its first line. Some need extra inputs. `notebooks/` has the Colab fine-tuning runs.
 
