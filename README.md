@@ -10,6 +10,7 @@ Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal*
 
 - **Click the wheel** to play the 40 songs closest to that feeling.
 - **Drift** between two moods with a playlist that moves gradually from one to the other.
+- **Move a song that feels wrong.** Drag its dot, or press "Feels wrong? Move it". It stays where you put it, and the other songs shift a little towards your taste with each one you move.
 - **Add your own songs.** They are scored across their whole length and stay on your computer.
 
 ## Setup
@@ -56,6 +57,10 @@ On [Music2Emo](https://github.com/AMAAI-Lab/Music2Emotion)'s own DEAM split, wit
 - **Inside a song, only energy is shown.** Changes in valence did not match listeners' second-by-second ratings, so the app keeps valence fixed at the song's average.
 - **It hears sound, not meaning.** "American Idiot" comes out as very excited.
 - Ratings are averages from particular groups of listeners. Your own reaction may differ.
+
+### Learning one person's taste
+
+Listeners disagree about valence, so the app learns from the songs you move. Simulated on 47 DEAM listeners who each correct songs that look wrong to them, then tested on their other songs, 20 corrections lower the average error by 0.09 for valence (helps 68% of listeners) and 0.20 for arousal (helps 79%). With 3 corrections the change is small. It is deliberately cautious: stronger settings helped some people more but made it clearly worse for others (`src/check_corrections.py`).
 
 ### What didn't help
 
