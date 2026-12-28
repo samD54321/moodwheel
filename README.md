@@ -2,7 +2,7 @@
 
 Places songs on [Russell's circle of emotion](https://en.wikipedia.org/wiki/Emotion_classification#Circumplex_model) from their sound, and lets you explore them in a local music player.
 
-![The app: a colour wheel of songs beside a playlist](docs/screenshot.png)
+![Clicking two moods on the colour wheel, then drifting between them with a playlist](docs/moodwheel.gif)
 
 *Shown with the DEAM and PMEmo songs loaded. They aren't included, so your wheel starts empty.*
 
