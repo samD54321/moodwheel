@@ -8,7 +8,7 @@ APP = Path(__file__).resolve().parent; ROOT = APP.parent; PORT = int(os.environ.
 AUDIO = ROOT/"data/raw/deam/DEAM_audio/MEMD_audio"; POP = ROOT/"data/raw/pmemo/PMEmo2019/chorus"; MINE = ROOT/"data/my_songs"; INDEX = MINE/"index.json"
 TYPES = {".mp3":"audio/mpeg", ".m4a":"audio/mp4", ".wav":"audio/wav", ".flac":"audio/flac", ".ogg":"audio/ogg"}
 MAX = 200*1024*1024; lock = threading.Lock(); model = None
-MODEL = next((p for p in (ROOT/"models/mert2fs_both_ridge.npz", ROOT/"models/mert2fs_ridge.npz") if p.exists()), None)   # the DEAM+PMEmo one if you trained it
+MODEL = next((p for p in [ROOT/f"models/mert2fs{k}_ridge.npz" for k in ("_all", "_both", "_merge", "")] if p.exists()), None)   # the one trained on most data that you have
 def library():   # only songs whose audio is on this computer; the app also works with none
     f = APP/"library.json"; have = {p.stem for p in AUDIO.glob("*.mp3")} | {"p"+p.stem for p in POP.glob("*.mp3")}
     return [s for s in json.loads(f.read_text()) if s["id"] in have] if f.exists() else []
@@ -29,6 +29,8 @@ def predict(path):
     e = np.concatenate([C.seconds(model, x, dev, r["layer"]) for x in np.array_split(y, -(-len(y)//(360*M.SR)))]).astype(np.float64)
     if dev == "mps": torch.mps.empty_cache()
     c = np.stack([(e[:, t]-r[f"{k}_mean"])/r[f"{k}_scale"] @ r[f"{k}_coef"] + r[f"{k}_intercept"][0] for t, k in enumerate(("valence","arousal"))], 1)
+    if "loud_coef" in r:   # energetic songs lean on a second valence score that has learnt from angry music
+        lo, hi = r["loud_fade"]; g = np.clip((c[:, 1].mean()-lo)/(hi-lo), 0, 1); c[:, 0] += g*((e[:, 0]-r["loud_mean"])/r["loud_scale"] @ r["loud_coef"] + r["loud_intercept"][0] - c[:, 0])
     assert np.isfinite(c).all(); return *c.mean(0).tolist(), c.round(2)
 
 def add(data, filename):

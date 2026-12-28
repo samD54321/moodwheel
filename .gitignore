@@ -6,9 +6,10 @@ data/
 runs/
 private/
 app/library.json
-# only the DEAM-only model is public: PMEmo's data licence is unclear
+# models trained on PMEmo stay private: its data licence is unclear
 models/*
 !models/mert2fs_ridge.npz
+!models/mert2fs_merge_ridge.npz
 !models/README.md
 # superseded (trained on swapped labels) or generated
 notebooks/finetune_mert.ipynb
