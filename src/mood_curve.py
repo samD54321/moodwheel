@@ -6,7 +6,7 @@ import numpy as np
 @__import__("torch").inference_mode()
 def seconds(m, x, dev, layers=(23, 6)):   # [seconds, layers, 1024]: each layer averaged over each second (25 frames)
     import torch
-    with torch.autocast(dev, dtype=torch.float16, enabled=dev == "mps"): h = m(torch.from_numpy(x)[None].to(dev), output_hidden_states=True).hidden_states
+    with torch.autocast(dev, dtype=torch.float16, enabled=dev != "cpu"): h = m(torch.from_numpy(x)[None].to(dev), output_hidden_states=True).hidden_states
     z = torch.stack([h[l][0].float() for l in layers], 1); n = max(1, len(z)//25); return z[:n*25].reshape(n, -1, *z.shape[1:]).mean(1).cpu().numpy() if len(z) >= 25 else z.mean(0, keepdim=True).cpu().numpy()
 if __name__ == "__main__":
     import torch, mert2_features as F
