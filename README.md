@@ -2,9 +2,9 @@
 
 Places songs on [Russell's circle of emotion](https://en.wikipedia.org/wiki/Emotion_classification#Circumplex_model) from their sound, and lets you explore them in a local music player.
 
-![Clicking two moods on the colour wheel, then drifting between them with a playlist](docs/moodwheel.gif)
+![Clicking a mood on the colour wheel, finding songs similar to the one playing, then scrubbing through a song as its dot moves from melancholy to tense](docs/moodwheel.gif)
 
-*Shown with the DEAM and PMEmo songs loaded. They aren't included, so your wheel starts empty.*
+*Shown with the DEAM and PMEmo songs loaded, plus a track from Nine Inch Nails' "Ghosts I–IV". No songs are included, so your wheel starts empty.*
 
 Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal** (quiet to energetic). Direction from the centre gives the mood, distance gives its strength.
 
