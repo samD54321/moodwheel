@@ -1,5 +1,5 @@
 """Local music-by-emotion app, only reachable from this computer.  uv run python app/server.py  ->  http://localhost:8765"""
-import hashlib, json, os, re, subprocess, sys, tempfile, threading, uuid
+import functools, hashlib, json, os, re, subprocess, sys, tempfile, threading, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -12,6 +12,9 @@ MODEL = next((p for p in [ROOT/f"models/mert2fs{k}_ridge.npz" for k in ("_all", 
 def library():   # only songs whose audio is on this computer; the app also works with none
     f = APP/"library.json"; have = {p.stem for p in AUDIO.glob("*.mp3")} | {"p"+p.stem for p in POP.glob("*.mp3")}
     return [s for s in json.loads(f.read_text()) if s["id"] in have] if f.exists() else []
+@functools.lru_cache(1)
+def _curves(when): return json.loads((ROOT/"data/library_curves.json").read_text())
+def curves(): f = ROOT/"data/library_curves.json"; return _curves(f.stat().st_mtime) if f.exists() else {}   # made by src/library_curves.py, read once
 MOVED = MINE/"moved.json"; moved = lambda: json.loads(MOVED.read_text()) if MOVED.exists() else {}   # songs you placed yourself: id -> [valence, arousal]
 mine = lambda: json.loads(INDEX.read_text()) if INDEX.exists() else []
 SOUND = MINE/"sound"; SCALE = ROOT/"models/sound_scale.npz"; EARS = (5, 8, 20)   # MERT-v2 layers that place an artist's songs closest together (src/check_similar.py)
@@ -87,7 +90,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/songs": return self.out(200, library()+[{k: v for k, v in s.items() if k not in ("curve","path")} for s in mine()], Cache_Control="no-store")
         if p == "/api/moved": return self.out(200, moved(), Cache_Control="no-store")
         if c := re.fullmatch(r"/api/curve/(p?\d+|my-[0-9a-f]{10})", p):   # energy and valence for each second of one song
-            q = next((s.get("curve") for s in mine() if s["id"] == c[1]), None)
+            q = next((s.get("curve") for s in mine() if s["id"] == c[1]), None) if c[1].startswith("my-") else curves().get(c[1])
             return self.out(200, dict(v=q[0], a=q[1]), Cache_Control="no-store") if q else self.out(404, {"error":"No curve for this song."})
         if c := re.fullmatch(r"/api/similar/(p?\d+|my-[0-9a-f]{10})", p):
             q = similar(c[1]); return self.out(200, q, Cache_Control="no-store") if q is not None else self.out(404, {"error":"No sound saved for this song. Run app/rescore.py once."})
