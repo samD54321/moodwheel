@@ -9,7 +9,7 @@ Places songs on [Russell's circle of emotion](https://en.wikipedia.org/wiki/Emot
 Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal** (quiet to energetic). Direction from the centre gives the mood, distance gives its strength.
 
 - **Click the wheel** to play the 40 songs closest to that feeling.
-- **Drift** between two moods with a playlist that moves gradually from one to the other.
+- **Drift** between two moods with a playlist that moves gradually from one to the other, each song fading into the next.
 - **Find similar songs.** Press "Find similar" on the song that's playing to get 40 that sound like it, leaning towards the same mood.
 - **Move a song that feels wrong.** Drag its dot, or press "Feels wrong? Move it". It stays where you put it, and the other songs shift a little towards your taste with each one you move.
 - **Add your own songs, or a whole folder.** They are scored across their whole length and stay on your computer.
