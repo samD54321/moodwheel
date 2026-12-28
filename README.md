@@ -10,6 +10,7 @@ Each song gets two scores from 1 to 9: **valence** (sad to happy) and **arousal*
 
 - **Click the wheel** to play the 40 songs closest to that feeling.
 - **Drift** between two moods with a playlist that moves gradually from one to the other.
+- **Find similar songs.** Press "Find similar" on the song that's playing to get 40 that sound like it, leaning towards the same mood.
 - **Move a song that feels wrong.** Drag its dot, or press "Feels wrong? Move it". It stays where you put it, and the other songs shift a little towards your taste with each one you move.
 - **Add your own songs, or a whole folder.** They are scored across their whole length and stay on your computer.
 
@@ -86,6 +87,18 @@ The gain on PMEmo is probably flattering, since those tests share its listeners 
 - **It hears sound, not meaning.** "American Idiot" comes out as very excited.
 - Ratings are averages from particular groups of listeners. Your own reaction may differ.
 
+### Finding similar songs
+
+Each song's sound is the average over time of MERT-v2's layers 5, 8 and 20, compared by cosine similarity, minus a small penalty for a different mood. To check it, we asked how often an artist's other songs come up, among 2,596 songs. Settings were picked on half of the artists and scored on the other half:
+
+| Ranked by | Another song by the artist comes first | One in the top 10 |
+|---|---|---|
+| Chance | 0.2% | 3% |
+| Mood alone | 3% | 12% |
+| Sound, with a little mood (the app) | **41%** | **67%** |
+
+Sharing an artist is only a stand-in for sounding alike; no listeners judged the matches (`src/check_similar.py`).
+
 ### Learning one person's taste
 
 Listeners disagree about valence, so the app learns from the songs you move. Simulated on 47 DEAM listeners who each correct songs that look wrong to them, then tested on their other songs, 20 corrections lower the average error by 0.09 for valence (helps 68% of listeners) and 0.20 for arousal (helps 79%). With 3 corrections the change is small. It is deliberately cautious: stronger settings helped some people more but made it clearly worse for others (`src/check_corrections.py`).
@@ -123,6 +136,12 @@ Optional, with [PMEmo](https://github.com/HuiZhangDB/PMEmo) unpacked to `data/ra
 ```bash
 uv run python src/mert2_features.py data/raw/pmemo/PMEmo2019/chorus data/features/pmemo_mert2fs.npz
 uv run python src/train_combined.py               # the app uses this model if it exists
+```
+
+To include DEAM and PMEmo songs in "Find similar":
+
+```bash
+uv run python src/build_sound.py
 ```
 
 The other files in `src/` are the experiments behind the numbers above; each says what it does in its first line. Some need extra inputs. `notebooks/` has the Colab fine-tuning runs.
