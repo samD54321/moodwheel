@@ -111,7 +111,11 @@ Weighting rare moods more, stretching predictions away from the middle, adding l
 
 In the copy of DEAM used here, song-level valence and arousal are **swapped for the 744 songs with ids up to 1000**. For those songs, static "valence" correlates 0.96 with the per-second *arousal* ratings and only 0.58 with per-second valence; the other songs behave normally.
 
-We could not check the original download, so this may affect only some copies. `src/make_labels.py` tests each block of songs and fixes it if needed. The problem was noticed earlier by [EmirC356/CS415-Project](https://github.com/EmirC356/CS415-Project). Scores on corrected labels can't be compared with papers that used the swapped ones.
+This is probably in the official file, not just some copies: all 19 copies of the ratings file we found on GitHub, the oldest from 2018, have the same scores for these songs, and 17 are byte-for-byte identical (git blob `496b4c5`). We could not compare with the official download, because the site was offline in December 2026.
+
+The song-level scores look like the wrong ones, not the per-second ratings. A model trained only on songs 1001-2000 (`src/swap_blind_test.py`) agrees with the exchanged scores for 89% of the 150 songs where the two columns differ by 1.5 or more.
+
+`src/make_labels.py` tests each block of songs and fixes it if needed. The problem was noticed earlier by [EmirC356/CS415-Project](https://github.com/EmirC356/CS415-Project). Scores on corrected labels can't be compared with papers that used the swapped ones.
 
 ## Train it yourself
 
